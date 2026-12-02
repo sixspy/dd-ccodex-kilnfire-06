@@ -32,6 +32,8 @@ def list_locks(_user=Depends(auth.current_user)):
 def acquire(body: AcquireIn, user=Depends(auth.current_user)):
     conn = db.connect()
     try:
+        # 写锁串行化判读与落库，避免两路同时读到空位后双成
+        conn.execute("BEGIN IMMEDIATE")
         now = datetime.now(timezone.utc)
         holder = db.one(conn, "SELECT * FROM lock_holders WHERE lock_key=?", (body.lock_key,))
         if holder and holder["holder"] != user["username"]:
@@ -60,6 +62,12 @@ def acquire(body: AcquireIn, user=Depends(auth.current_user)):
         )
         conn.commit()
         return {"lock_key": body.lock_key, "holder": user["username"], "generation": gen, "expires_at": expires}
+    except HTTPException:
+        conn.rollback()
+        raise
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()
 

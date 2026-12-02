@@ -8,6 +8,9 @@ import { createStubsBridge } from "./views/stubs_bridge.js";
 import { createAuditLog } from "./views/audit_log.js";
 import { createHandbook } from "./views/handbook.js";
 import { createLoadingDesk } from "./views/loading_desk.js";
+import { createLoadConfirm } from "./views/load_confirm.js";
+import { createBindAudit } from "./views/bind_audit.js";
+import { createLoadLock } from "./views/load_lock.js";
 import { api, setToken, getToken } from "./api.js";
 
 const { createApp, ref, computed, onMounted } = Vue;
@@ -18,6 +21,9 @@ const tabs = [
   { id: "inspect", label: "出窑检选" },
   { id: "glaze", label: "釉料批次" },
   { id: "cart", label: "窑车装窑" },
+  { id: "loadConfirm", label: "装窑确认" },
+  { id: "bindAudit", label: "绑定审计" },
+  { id: "loadLock", label: "装窑锁" },
   { id: "warehouse", label: "货位仓" },
   { id: "stubs", label: "空桩桥" },
   { id: "loading", label: "装窑明细" },
@@ -65,6 +71,9 @@ createApp({
         case "inspect": return createInspectDesk();
         case "glaze": return createGlazeBatch();
         case "cart": return createCartLoad();
+        case "loadConfirm": return createLoadConfirm();
+        case "bindAudit": return createBindAudit();
+        case "loadLock": return createLoadLock();
         case "warehouse": return createWarehouseBay();
         case "stubs": return createStubsBridge();
         case "loading": return createLoadingDesk();

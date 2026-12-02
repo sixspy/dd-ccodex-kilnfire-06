@@ -5,7 +5,7 @@ export function createLoadingDesk() {
     name: "LoadingDesk",
     setup() {
       const items = ref([]);
-      const form = ref({ cart_id: 1, firing_id: null, sagger_code: "SG-方12", tier: 1, piece_count: 4 });
+      const form = ref({ cart_id: 1, firing_id: null, glaze_batch_id: 1, sagger_code: "SG-方12", tier: 1, piece_count: 4 });
       const density = ref(null);
       const msg = ref("");
       async function load() {
@@ -24,8 +24,11 @@ export function createLoadingDesk() {
     template: `
     <div class="panel">
       <h3>装窑明细</h3>
+      <p class="muted">正式装窑行须先有釉料绑定记录；未绑定釉批禁写。</p>
       <div class="row">
         <div><label>窑车ID</label><input type="number" v-model.number="form.cart_id" /></div>
+        <div><label>窑次ID</label><input type="number" v-model.number="form.firing_id" /></div>
+        <div><label>釉料ID</label><input type="number" v-model.number="form.glaze_batch_id" /></div>
         <div><label>匣钵</label><input v-model="form.sagger_code" /></div>
         <div><label>层位</label><input type="number" v-model.number="form.tier" /></div>
         <div><label>件数</label><input type="number" v-model.number="form.piece_count" /></div>
@@ -36,10 +39,11 @@ export function createLoadingDesk() {
     </div>
     <div class="panel">
       <table>
-        <thead><tr><th>ID</th><th>车</th><th>匣钵</th><th>层</th><th>件</th></tr></thead>
+        <thead><tr><th>ID</th><th>车</th><th>窑次</th><th>釉料</th><th>匣钵</th><th>层</th><th>件</th></tr></thead>
         <tbody>
           <tr v-for="it in items" :key="it.id">
-            <td>{{ it.id }}</td><td>{{ it.cart_id }}</td><td>{{ it.sagger_code }}</td><td>{{ it.tier }}</td><td>{{ it.piece_count }}</td>
+            <td>{{ it.id }}</td><td>{{ it.cart_id }}</td><td>{{ it.firing_id }}</td><td>{{ it.glaze_batch_id }}</td>
+            <td>{{ it.sagger_code }}</td><td>{{ it.tier }}</td><td>{{ it.piece_count }}</td>
           </tr>
         </tbody>
       </table>

@@ -1,4 +1,7 @@
-"""装窑明细：匣钵/棚板占用（独立模块，便于 H2 跨模块）。"""
+"""装窑明细：匣钵/棚板占用（独立模块，便于 H2 跨模块）。
+
+正式装窑行必须先有釉料绑定记录：未绑定时禁写正式装窑表（甲路径）。
+"""
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -6,7 +9,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from backend import auth, db
+from backend import auth, db, glaze_svc
 
 router = APIRouter(prefix="/api/loading", tags=["loading"])
 
@@ -18,6 +21,7 @@ def ensure_tables(conn) -> None:
           id INTEGER PRIMARY KEY,
           cart_id INTEGER NOT NULL,
           firing_id INTEGER,
+          glaze_batch_id INTEGER,
           sagger_code TEXT NOT NULL,
           tier INTEGER NOT NULL,
           piece_count INTEGER NOT NULL,
@@ -25,11 +29,15 @@ def ensure_tables(conn) -> None:
         )
         """
     )
+    cols = {r["name"] for r in db.rows(conn, "PRAGMA table_info(loading_lines)")}
+    if "glaze_batch_id" not in cols:
+        conn.execute("ALTER TABLE loading_lines ADD COLUMN glaze_batch_id INTEGER")
 
 
 class LineIn(BaseModel):
     cart_id: int
     firing_id: int | None = None
+    glaze_batch_id: int | None = None
     sagger_code: str
     tier: int = Field(ge=1, le=20)
     piece_count: int = Field(gt=0, le=500)
@@ -59,22 +67,52 @@ def add_line(body: LineIn, user=Depends(auth.current_user)):
     conn = db.connect()
     try:
         ensure_tables(conn)
+        conn.execute("BEGIN IMMEDIATE")
         cart = db.one(conn, "SELECT * FROM carts WHERE id=?", (body.cart_id,))
         if not cart:
             raise HTTPException(status_code=404, detail="窑车不存在")
         if body.tier > cart["shelf_tiers"]:
             raise HTTPException(status_code=400, detail="层位超过窑车层数")
+        if body.glaze_batch_id is None:
+            raise HTTPException(status_code=409, detail="釉料未绑定，禁止写入正式装窑行")
+        if body.firing_id is None:
+            raise HTTPException(status_code=409, detail="窑次戳缺失，禁止写入正式装窑行")
+        # 跨表联查釉料边绑定与窑次戳，未绑定不得落正式行
+        glaze_svc.require_binding(conn, body.glaze_batch_id, body.cart_id, body.firing_id)
+        firing = db.one(conn, "SELECT * FROM firings WHERE id=?", (body.firing_id,))
+        if not firing or int(firing["cart_id"]) != int(body.cart_id):
+            raise HTTPException(status_code=409, detail="装窑行窑次戳与窑车错位，禁止落库")
         now = datetime.now(timezone.utc).isoformat()
         cur = conn.execute(
             """
-            INSERT INTO loading_lines(cart_id, firing_id, sagger_code, tier, piece_count, created_at)
-            VALUES (?,?,?,?,?,?)
+            INSERT INTO loading_lines(cart_id, firing_id, glaze_batch_id, sagger_code, tier, piece_count, created_at)
+            VALUES (?,?,?,?,?,?,?)
             """,
-            (body.cart_id, body.firing_id, body.sagger_code, body.tier, body.piece_count, now),
+            (
+                body.cart_id,
+                body.firing_id,
+                body.glaze_batch_id,
+                body.sagger_code,
+                body.tier,
+                body.piece_count,
+                now,
+            ),
         )
-        db.audit(conn, user["username"], "loading.add", f"cart:{body.cart_id}", body.model_dump())
+        db.audit(
+            conn,
+            user["username"],
+            "loading.add",
+            f"cart:{body.cart_id}",
+            body.model_dump(),
+        )
         conn.commit()
         return db.one(conn, "SELECT * FROM loading_lines WHERE id=?", (cur.lastrowid,))
+    except HTTPException:
+        conn.rollback()
+        raise
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()
 

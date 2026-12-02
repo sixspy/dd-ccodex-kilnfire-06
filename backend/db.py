@@ -22,9 +22,11 @@ def db_path() -> Path:
 def connect() -> sqlite3.Connection:
     path = db_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(path), check_same_thread=False)
+    conn = sqlite3.connect(str(path), check_same_thread=False, timeout=10.0)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys=ON")
+    conn.execute("PRAGMA busy_timeout=10000")
+    conn.execute("PRAGMA journal_mode=WAL")
     return conn
 
 
@@ -73,6 +75,28 @@ def init_schema(conn: sqlite3.Connection | None = None) -> None:
           target_peak_c REAL NOT NULL,
           created_at TEXT NOT NULL,
           note TEXT DEFAULT ''
+        );
+        CREATE TABLE IF NOT EXISTS glaze_bindings (
+          id INTEGER PRIMARY KEY,
+          glaze_batch_id INTEGER NOT NULL REFERENCES glaze_batches(id),
+          cart_id INTEGER NOT NULL REFERENCES carts(id),
+          firing_id INTEGER NOT NULL REFERENCES firings(id),
+          batch_no TEXT NOT NULL,
+          run_no TEXT NOT NULL,
+          bound_by TEXT NOT NULL,
+          bound_at TEXT NOT NULL,
+          UNIQUE(cart_id, glaze_batch_id)
+        );
+        CREATE TABLE IF NOT EXISTS loading_lines (
+          id INTEGER PRIMARY KEY,
+          cart_id INTEGER NOT NULL,
+          firing_id INTEGER,
+          glaze_batch_id INTEGER,
+          sagger_code TEXT NOT NULL,
+          tier INTEGER NOT NULL,
+          piece_count INTEGER NOT NULL,
+          created_at TEXT NOT NULL,
+          UNIQUE(cart_id, firing_id, glaze_batch_id, sagger_code, tier)
         );
         CREATE TABLE IF NOT EXISTS curve_points (
           id INTEGER PRIMARY KEY,
